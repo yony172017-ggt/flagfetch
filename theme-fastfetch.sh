@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Theme FastFetch Script
+# Theme FastFetch Script for Arch Linux
 # Allows you to customize fastfetch with different terminal output modes and flag displays
 # Usage: ./theme-fastfetch.sh [terminal] [flag]
 # Example: ./theme-fastfetch.sh kitty all
@@ -13,11 +13,18 @@ GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 BLUE='\033[0;34m'
 CYAN='\033[0;36m'
+MAGENTA='\033[0;35m'
 NC='\033[0m' # No Color
+
+# Default countries (Historical & Modern)
+DEFAULT_COUNTRIES=("SU" "RS" "NG" "ET" "GE" "US" "FR" "EG" "BC" "BSA")
 
 # Function to display usage information
 usage() {
-    echo -e "${CYAN}FastFetch Theme Script${NC}"
+    echo -e "${MAGENTA}╔═════════════════════════════════════════╗${NC}"
+    echo -e "${MAGENTA}║${NC}  ${CYAN}FastFetch Theme Script for Arch Linux${NC}  ${MAGENTA}║${NC}"
+    echo -e "${MAGENTA}╚═════════════════════════════════════════╝${NC}"
+    echo ""
     echo -e "${YELLOW}Usage:${NC} $0 [terminal] [flag]"
     echo ""
     echo -e "${YELLOW}Terminal Options:${NC}"
@@ -26,14 +33,28 @@ usage() {
     echo ""
     echo -e "${YELLOW}Flag Options:${NC}"
     echo "  all, 195      - Display all 195 country flags"
+    echo "  default       - Display default flags: ${DEFAULT_COUNTRIES[@]}"
     echo "  none          - No flag display"
     echo "  custom        - Custom flag configuration"
     echo ""
     echo -e "${YELLOW}Examples:${NC}"
     echo "  $0 kitty all"
     echo "  $0 1 195"
-    echo "  $0 sixel all"
+    echo "  $0 sixel default"
     echo "  $0 2 none"
+}
+
+# Function to check if running on Arch Linux
+check_arch_linux() {
+    if [ -f /etc/os-release ]; then
+        . /etc/os-release
+        if [[ "$ID" != "arch" ]]; then
+            echo -e "${YELLOW}⚠ Warning: This script is optimized for Arch Linux${NC}"
+            echo -e "${YELLOW}Current OS: $PRETTY_NAME${NC}"
+        else
+            echo -e "${GREEN}✓ Arch Linux detected${NC}"
+        fi
+    fi
 }
 
 # Function to validate terminal option
@@ -59,6 +80,9 @@ validate_flags() {
         all|195)
             echo "all"
             ;;
+        default)
+            echo "default"
+            ;;
         none)
             echo "none"
             ;;
@@ -73,7 +97,7 @@ validate_flags() {
     esac
 }
 
-# Function to generate fastfetch configuration
+# Function to generate fastfetch configuration for Arch Linux
 generate_config() {
     local terminal=$1
     local flags=$2
@@ -100,6 +124,18 @@ generate_config() {
         all)
             flag_config='"type": "all"'
             ;;
+        default)
+            # Build JSON array for default countries
+            local countries_json='['
+            for i in "${!DEFAULT_COUNTRIES[@]}"; do
+                countries_json+="\"${DEFAULT_COUNTRIES[$i]}\""
+                if [ $i -lt $((${#DEFAULT_COUNTRIES[@]} - 1)) ]; then
+                    countries_json+=", "
+                fi
+            done
+            countries_json+=']'
+            flag_config='"type": "custom", "countries": '"$countries_json"
+            ;;
         none)
             flag_config='"type": "none"'
             ;;
@@ -108,10 +144,10 @@ generate_config() {
             ;;
     esac
 
-    # Generate the fastfetch configuration file
+    # Generate the fastfetch configuration file for Arch Linux
     cat > "$config_file" << EOF
 {
-    // FastFetch Configuration
+    // FastFetch Configuration for Arch Linux
     // Terminal: $terminal
     // Flag Display: $flags
     // Generated: $(date)
@@ -127,7 +163,7 @@ generate_config() {
     "display": {
         "separator": "  ",
         "color": {
-            "keys": "cyan",
+            "keys": "blue",
             "values": "white"
         }
     },
@@ -136,7 +172,7 @@ generate_config() {
         "title",
         "separator",
         "os",
-        "host",
+        "kernel",
         "uptime",
         "separator",
         "cpu",
@@ -146,7 +182,9 @@ generate_config() {
         "separator",
         "shell",
         "terminal",
-        "terminalfont"
+        "terminalfont",
+        "de",
+        "wm"
     ],
 
     "flags": {
@@ -162,18 +200,36 @@ EOF
 create_aliases() {
     local terminal=$1
     local flags=$2
-    local aliases_file="$HOME/.fastfetch-aliases"
+    local aliases_file="$HOME/.bashrc"
+    local alias_name="fastfetch-$terminal-$flags"
 
-    cat >> "$aliases_file" << EOF
+    # Check if alias already exists
+    if grep -q "alias $alias_name=" "$aliases_file" 2>/dev/null; then
+        echo -e "${YELLOW}⚠ Alias ${CYAN}$alias_name${YELLOW} already exists${NC}"
+    else
+        echo "" >> "$aliases_file"
+        echo "# FastFetch Theme Alias (Generated: $(date))" >> "$aliases_file"
+        echo "alias $alias_name='fastfetch --config \$HOME/.config/fastfetch/config.jsonc'" >> "$aliases_file"
+        echo -e "${GREEN}✓ Alias added: ${CYAN}$alias_name${NC}"
+        echo -e "${YELLOW}  Reload shell: ${CYAN}source ~/.bashrc${NC}"
+    fi
+}
 
-# FastFetch Theme Aliases
-# Generated: $(date)
-
-alias fastfetch-$terminal-$flags="fastfetch --config \$HOME/.config/fastfetch/config.jsonc"
-
-EOF
-
-    echo -e "${GREEN}Alias added: ${CYAN}fastfetch-$terminal-$flags${NC}"
+# Function to install fastfetch if not present
+install_fastfetch() {
+    if ! command -v fastfetch &> /dev/null; then
+        echo -e "${YELLOW}FastFetch not found. Installing...${NC}"
+        if command -v pacman &> /dev/null; then
+            echo -e "${CYAN}Running: sudo pacman -S fastfetch${NC}"
+            sudo pacman -S --noconfirm fastfetch
+            echo -e "${GREEN}✓ FastFetch installed${NC}"
+        else
+            echo -e "${RED}Error: pacman not found. Please install fastfetch manually.${NC}"
+            exit 1
+        fi
+    else
+        echo -e "${GREEN}✓ FastFetch is installed${NC}"
+    fi
 }
 
 # Function to apply the theme
@@ -181,9 +237,17 @@ apply_theme() {
     local terminal=$1
     local flags=$2
 
-    echo -e "${BLUE}Applying FastFetch Theme...${NC}"
+    echo -e "${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+    echo -e "${BLUE}Applying FastFetch Theme for Arch Linux...${NC}"
+    echo -e "${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
     echo -e "  Terminal: ${CYAN}$terminal${NC}"
     echo -e "  Flags: ${CYAN}$flags${NC}"
+    if [ "$flags" = "default" ]; then
+        echo -e "  Countries: ${CYAN}${DEFAULT_COUNTRIES[@]}${NC}"
+    fi
+    echo ""
+
+    install_fastfetch
 
     if generate_config "$terminal" "$flags"; then
         echo -e "${GREEN}✓ Configuration generated successfully${NC}"
@@ -196,13 +260,23 @@ apply_theme() {
     create_aliases "$terminal" "$flags"
 
     echo ""
+    echo -e "${GREEN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
     echo -e "${GREEN}Theme applied successfully!${NC}"
+    echo -e "${GREEN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+    echo ""
     echo -e "${YELLOW}Test your configuration:${NC}"
     echo -e "  ${CYAN}fastfetch${NC}"
+    echo ""
+    echo -e "${YELLOW}Or use the alias:${NC}"
+    echo -e "  ${CYAN}fastfetch-$terminal-$flags${NC}"
 }
 
 # Main script logic
 main() {
+    # Check if running on Arch Linux
+    check_arch_linux
+    echo ""
+
     # Check if at least one argument is provided
     if [[ $# -lt 1 ]]; then
         usage
@@ -211,7 +285,7 @@ main() {
 
     # Default values
     local terminal="kitty"
-    local flags="all"
+    local flags="default"
 
     # Parse arguments
     if [[ $# -ge 1 ]]; then
